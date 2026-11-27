@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ThermaLens</title>
+  <style>
+    :root {
+      --red: #B91C1C;
+      --orange: #FB923C;
+      --yellow: #FACC15;
+      --black: #111111;
+      --white: #FFFFFF;
+      --green: #16A34A;
+      --gray: #9CA3AF;
+      --line: #2a2a2a;
+      --warm: linear-gradient(90deg, #FDE047, #FB923C 55%, #EF4444);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--white);
+      font-family: Consolas, "Courier New", monospace;
+      background: var(--black) url("images/web-background.png") center / cover fixed no-repeat;
+    }
+    header img { display: block; width: 100%; height: auto; }
+    main { max-width: 1100px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
+    .card {
+      background: rgba(17, 17, 17, 0.88);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 20px;
+      border-top: 2px solid transparent;
+      border-image: linear-gradient(90deg, var(--yellow), var(--orange), var(--red)) 1;
+      border-image-slice: 1;
+      border-top-width: 2px;
+    }
+    .label { color: var(--gray); font-size: 14px; }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    button {
+      background: transparent;
+      color: var(--white);
+      border: 1px solid var(--orange);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-family: inherit;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    button:hover { background: var(--orange); color: var(--black); }
+    button.primary { background: var(--warm); border-color: transparent; color: var(--black); font-weight: bold; }
+    button.primary:hover { filter: brightness(1.1); background: var(--warm); color: var(--black); }
+    input[type=range] { accent-color: var(--orange); width: 220px; }
+    .grid { display: grid; grid-template-columns: 260px 1fr; gap: 20px; }
+    .big {
+      font-size: 56px;
+      font-weight: bold;
+      margin: 8px 0 12px;
+      background: var(--warm);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .badge {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-weight: bold;
+      font-size: 14px;
+    }
+    .normal { background: var(--green); }
+    .alert { background: var(--warm); color: var(--black); }
+    .anomaly { background: var(--yellow); color: var(--black); box-shadow: 0 0 12px rgba(250, 204, 21, 0.5); }
+    .stats { margin-top: 16px; color: var(--gray); font-size: 13px; line-height: 1.7; }
+    .prediction { margin-top: 12px; font-size: 14px; color: var(--gray); line-height: 1.5; }
+    #chart { width: 100%; height: auto; display: block; }
+    .live { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+    .dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--yellow);
+      box-shadow: 0 0 8px var(--yellow);
+      animation: blink 1s infinite;
+    }
+    .paused .dot { background: var(--gray); box-shadow: none; animation: none; }
+    @keyframes blink { 50% { opacity: 0.2; } }
+    .pulse { animation: pulse 1.2s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+    .log { max-height: 300px; overflow: auto; font-size: 14px; }
+    .log div { padding: 6px 0; border-bottom: 1px solid var(--line); }
+    .k-alert { color: var(--orange); font-weight: bold; }
+    .k-anomaly { color: var(--yellow); font-weight: bold; }
+    .k-skip { color: var(--gray); font-style: italic; }
+    .k-info { color: var(--gray); }
+    .time { color: var(--gray); margin-right: 10px; font-size: 12px; }
+    footer { text-align: center; color: var(--gray); font-size: 13px; padding: 8px 24px 24px; }
+    @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+
+<header>
+  <img src="images/banner.svg" alt="ThermaLens banner">
+</header>
+
+<main>
+  <div class="card">
+    <div class="row" style="justify-content: space-between;">
+      <span class="live" id="liveBadge"><span class="dot"></span><span id="liveText">LIVE</span></span>
+      <div class="row">
+        <button id="playBtn" class="primary">Pause</button>
+        <button id="replayBtn">Replay sample</button>
+        <button id="spikeBtn">Spike +6 C</button>
+        <button id="badBtn">Bad line</button>
+        <button id="resetBtn">Reset</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top: 16px;">
+      <span class="label">Simulated temperature:</span>
+      <input type="range" id="target" min="15" max="40" step="0.5" value="24">
+      <span id="targetVal">24.0 C</span>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="label">Current temperature</div>
+      <div class="big" id="current">--</div>
+      <div id="status"></div>
+      <div class="stats" id="stats"></div>
+      <div class="prediction" id="prediction">Waiting for data...</div>
+    </div>
+    <div class="card">
+      <div class="label">Last 60 readings (dashed line = 30 C alert)</div>
+      <svg id="chart" viewBox="0 0 700 300" role="img" aria-label="Live temperature chart"></svg>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="label" style="margin-bottom: 8px;">Event log (newest first)</div>
+    <div class="log" id="log"></div>
+  </div>
+</main>
+
+<footer>ThermaLens · simulated Tinkercad readings, not real hardware · by Darsh Vora</footer>
+
+<script>
+  // Same data as sample_readings.txt
+  const SAMPLE = [
+    "24.7,153", "24.7,153", "24.8,155", "24.9,157", "25.1,160", "25.4,165",
+    "abc,def", "24.7", ",", "25.8,170", "26.2,176", "31.5,210", "26.0,178",
+    "24.9,157", "2000,50", "33.0,848", "ahl,90"
+  ];
+  const BAD = ["abc,def", "24.7", ",", "ahl,90", "2000,50", "25.0,-5"];
+
+  // Same settings as analysis.py and parser.py
+  const cfg = {
+    WINDOW: 5, Z_LIMIT: 2.0, MIN_STD: 0.5, ALERT: 30.0, TREND: 6,
+    MIN_T: -40.0, MAX_T: 125.0, MAX_POINTS: 60, TICK_MS: 800
+  };
+
+  const state = {
+    readings: [],
+    skipped: 0,
+    events: [],
+    queue: SAMPLE.slice(),   // replay the sample first, then live simulation
+    running: true,
+    target: 24,
+    current: 24,
+    spikeNext: false
+  };
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+  const std = a => {
+    const m = mean(a);
+    return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / a.length);
+  };
+
+  // Same checks as parser.py
+  function parse(line) {
+    const parts = line.trim().split(",");
+    if (parts.length !== 2) return null;
+    const [ts, rs] = parts;
+    if (!/^-?\d+(\.\d+)?$/.test(ts) || !/^\d+$/.test(rs)) return null;
+    const t = Number(ts), r = Number(rs);
+    if (t < cfg.MIN_T || t > cfg.MAX_T) return null;
+    if (r < 0 || r > 1023) return null;
+    return { t, r };
+  }
+
+  function addEvent(kind, text) {
+    state.events.unshift({ kind, text, time: new Date().toLocaleTimeString() });
+    state.events = state.events.slice(0, 30);
+  }
+
+  // Same rules as analysis.py
+  function handleLine(raw) {
+    const line = raw.trim();
+    if (!line) return;
+
+    const p = parse(line);
+    if (!p) {
+      state.skipped++;
+      addEvent("skip", `skipped ${JSON.stringify(line)}`);
+      return;
+    }
+
+    let anomaly = false;
+    if (state.readings.length >= cfg.WINDOW) {
+      const past = state.readings.slice(-cfg.WINDOW).map(r => r.t);
+      const spread = Math.max(std(past), cfg.MIN_STD);
+      anomaly = Math.abs(p.t - mean(past)) / spread > cfg.Z_LIMIT;
+    }
+
+    state.readings.push({ t: p.t, r: p.r, anomaly });
+
+    const tags = [];
+    if (p.t > cfg.ALERT) tags.push("ALERT");
+    if (anomaly) tags.push("ANOMALY");
+    const kind = anomaly ? "anomaly" : (p.t > cfg.ALERT ? "alert" : "ok");
+    addEvent(kind, `${p.t.toFixed(1)} C${tags.length ? "  " + tags.join(" ") : ""}`);
+  }
+
+  // Simulated sensor: drifts toward the slider value with a little noise
+  function simulate() {
+    state.current += (state.target - state.current) * 0.2 + (Math.random() - 0.5) * 0.4;
+    let t = state.current;
+    if (state.spikeNext) { t += 6; state.spikeNext = false; }
+    const raw = Math.round((t * 0.01 + 0.5) * 1023 / 5);  // TMP36 formula in reverse
+    return `${t.toFixed(1)},${raw}`;
+  }
+
+  function tick() {
+    if (!state.running) return;
+    const line = state.queue.length ? state.queue.shift() : simulate();
+    handleLine(line);
+    render();
+  }
+
+  function prediction() {
+    const recent = state.readings.slice(-cfg.TREND).map(r => r.t);
+    if (recent.length < 2) return "Waiting for more readings to estimate a trend.";
+    if (recent[recent.length - 1] >= cfg.ALERT) return `Already at or above ${cfg.ALERT} C.`;
+
+    const xs = recent.map((_, i) => i), xm = mean(xs), ym = mean(recent);
+    const den = xs.reduce((s, x) => s + (x - xm) ** 2, 0);
+    const slope = xs.reduce((s, x, i) => s + (x - xm) * (recent[i] - ym), 0) / den;
+    const intercept = ym - slope * xm;
+    if (slope <= 0) return "No rising trend toward the alert threshold.";
+
+    const ahead = (cfg.ALERT - intercept) / slope - (recent.length - 1);
+    return `Trend ${slope >= 0 ? "+" : ""}${slope.toFixed(2)} C per reading, reaching ${cfg.ALERT} C in about ${ahead.toFixed(1)} readings.`;
+  }
+
+  function renderStatus() {
+    const rs = state.readings;
+    const last = rs[rs.length - 1];
+    $("current").textContent = last ? `${last.t.toFixed(1)} C` : "--";
+
+    let badge = "";
+    if (last) {
+      if (last.anomaly) badge = '<span class="badge anomaly">ANOMALY</span>';
+      else if (last.t > cfg.ALERT) badge = '<span class="badge alert">ALERT</span>';
+      else badge = '<span class="badge normal">Normal</span>';
+    }
+    $("status").innerHTML = badge;
+    $("stats").innerHTML = `Valid readings: ${rs.length}<br>Skipped lines: ${state.skipped}`;
+    $("prediction").textContent = prediction();
+  }
+
+  function drawChart() {
+    const W = 700, H = 300, P = 44, N = cfg.MAX_POINTS;
+    const vis = state.readings.slice(-N);
+    const vals = vis.map(r => r.t);
+    const lo = Math.floor(Math.min(22, ...vals)) - 1;
+    const hi = Math.ceil(Math.max(31, ...vals)) + 1;
+
+    // Newest point sits at the right edge, so the line scrolls in from the right
+    const x = i => P + ((N - vis.length + i) * (W - 2 * P)) / (N - 1);
+    const y = t => H - P - ((t - lo) / (hi - lo)) * (H - 2 * P);
+
+    let grid = "";
+    for (let v = lo; v <= hi; v += 2) {
+      grid += `<line x1="${P}" x2="${W - P}" y1="${y(v)}" y2="${y(v)}" stroke="#2a2a2a"/>`;
+      grid += `<text x="${P - 8}" y="${y(v) + 4}" fill="#9CA3AF" font-size="12" text-anchor="end">${v}</text>`;
+    }
+
+    const pts = vis.map((r, i) => `${x(i)},${y(r.t)}`).join(" ");
+
+    let dots = "";
+    vis.forEach((r, i) => {
+      if (r.anomaly) dots += `<circle cx="${x(i)}" cy="${y(r.t)}" r="7" fill="#111111" stroke="#FACC15" stroke-width="2.5"/>`;
+      else if (r.t > cfg.ALERT) dots += `<circle cx="${x(i)}" cy="${y(r.t)}" r="4" fill="#FB923C"/>`;
+    });
+
+    let head = "";
+    if (vis.length) {
+      const i = vis.length - 1;
+      head = `<circle class="pulse" cx="${x(i)}" cy="${y(vis[i].t)}" r="6" fill="#FDE047"/>`;
+    }
+
+    $("chart").innerHTML = `
+      <defs>
+        <linearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#EF4444"/>
+          <stop offset="0.6" stop-color="#FB923C"/>
+          <stop offset="1" stop-color="#FDE047"/>
+        </linearGradient>
+      </defs>
+      ${grid}
+      <line x1="${P}" x2="${W - P}" y1="${y(cfg.ALERT)}" y2="${y(cfg.ALERT)}" stroke="#FACC15" stroke-dasharray="8 6" opacity="0.8"/>
+      <text x="${W - P}" y="${y(cfg.ALERT) - 8}" fill="#FACC15" font-size="13" text-anchor="end" opacity="0.9">30 C</text>
+      <polyline points="${pts}" fill="none" stroke="url(#lineGrad)" stroke-width="3" stroke-linejoin="round"/>
+      ${dots}${head}`;
+  }
+
+  function renderLog() {
+    $("log").innerHTML = state.events.length
+      ? state.events.map(e =>
+          `<div><span class="time">${esc(e.time)}</span><span class="k-${e.kind}">${esc(e.text)}</span></div>`
+        ).join("")
+      : '<div class="k-info">No events yet.</div>';
+  }
+
+  function render() {
+    renderStatus();
+    drawChart();
+    renderLog();
+  }
+
+  function setRunning(value) {
+    state.running = value;
+    $("playBtn").textContent = value ? "Pause" : "Resume";
+    $("liveBadge").classList.toggle("paused", !value);
+    $("liveText").textContent = value ? "LIVE" : "PAUSED";
+  }
+
+  $("playBtn").onclick = () => setRunning(!state.running);
+
+  $("replayBtn").onclick = () => {
+    state.queue.push(...SAMPLE);
+    setRunning(true);
+    addEvent("info", "Replaying sample readings");
+    renderLog();
+  };
+
+  $("spikeBtn").onclick = () => {
+    state.spikeNext = true;
+    addEvent("info", "Spike queued: next reading +6 C");
+    renderLog();
+  };
+
+  $("badBtn").onclick = () => {
+    state.queue.push(BAD[Math.floor(Math.random() * BAD.length)]);
+  };
+
+  $("resetBtn").onclick = () => {
+    state.readings = [];
+    state.skipped = 0;
+    state.events = [];
+    state.queue = [];
+    state.current = state.target;
+    state.spikeNext = false;
+    render();
+  };
+
+  $("target").oninput = e => {
+    state.target = parseFloat(e.target.value);
+    $("targetVal").textContent = state.target.toFixed(1) + " C";
+  };
+
+  setRunning(true);
+  render();
+  setInterval(tick, cfg.TICK_MS);
+</script>
+</body>
+</html>
