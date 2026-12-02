@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Python-3.x-blue">
   <img src="https://img.shields.io/badge/Arduino-C%2B%2B-00979D">
   <img src="https://img.shields.io/badge/License-MIT-green">
-  <img src="https://img.shields.io/badge/Status-Learning%20Project-orange">
+
 </p>
 
 <p align="center"><b>By Darsh Vora</b></p>
@@ -127,13 +127,6 @@ These are basic statistical methods, not trained machine learning models.
 - Replace the z-score with Isolation Forest, and compare the two on the same data
 - Record a short demo video
 - Add automated tests for the parser and analysis functions
-
-## What I Learned
-
-- How analog sensor values become temperatures
-- Why data needs validation before analysis
-- How a simple statistical method can flag problems, and where it fails
-- How to present a project's design and its limits clearly
 
 ## License
 
